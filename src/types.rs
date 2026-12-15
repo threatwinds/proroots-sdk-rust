@@ -153,6 +153,23 @@ impl ClientToolDef {
             schema: if schema.is_null() { default_object_schema() } else { schema },
         }
     }
+
+    /// Derives a [`ClientToolDef`] automatically from a `schemars::JsonSchema` type
+    /// (requires the optional `schema` Cargo feature).
+    #[cfg(feature = "schema")]
+    pub fn from_type<T: schemars::JsonSchema>(
+        name: impl Into<String>,
+        description: impl Into<String>,
+    ) -> Self {
+        Self::new(name, description, schema_for::<T>())
+    }
+}
+
+/// Generates a JSON Schema [`Value`] from a `schemars::JsonSchema` type
+/// (requires the optional `schema` Cargo feature).
+#[cfg(feature = "schema")]
+pub fn schema_for<T: schemars::JsonSchema>() -> Value {
+    serde_json::to_value(schemars::schema_for!(T)).unwrap_or_else(|_| default_object_schema())
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -182,6 +199,10 @@ pub struct RunEvent {
     #[serde(default)]
     pub question_id: String,
     #[serde(default)]
+    pub hook_id: String,
+    #[serde(default)]
+    pub hook_event: String,
+    #[serde(default)]
     pub message_id: i64,
     #[serde(default)]
     pub prompt_tokens: i64,
@@ -189,6 +210,12 @@ pub struct RunEvent {
     pub completion_tokens: i64,
     #[serde(default)]
     pub total_tokens: i64,
+    #[serde(default)]
+    pub cost_usd: f64,
+    #[serde(default)]
+    pub turns: i64,
+    #[serde(default)]
+    pub structured_output: Value,
     #[serde(default)]
     pub error: String,
     #[serde(default)]
@@ -237,18 +264,95 @@ impl ApprovalDecision {
     }
 }
 
+/// Decision returned by a synchronous `pre_tool_use` or `post_tool_use` hook handler.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HookDecision {
+    pub action: String,
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub reason: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub updated_input: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub updated_output: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub inject_context: String,
+}
+
+impl HookDecision {
+    pub fn allow() -> Self {
+        Self { action: "allow".into(), ..Default::default() }
+    }
+
+    pub fn deny(reason: impl Into<String>) -> Self {
+        Self { action: "deny".into(), reason: reason.into(), ..Default::default() }
+    }
+
+    pub fn modify_input(updated_input: Value) -> Self {
+        Self {
+            action: "modify".into(),
+            updated_input: Some(updated_input),
+            ..Default::default()
+        }
+    }
+
+    pub fn modify_output(updated_output: impl Into<String>) -> Self {
+        Self {
+            action: "modify".into(),
+            updated_output: Some(updated_output.into()),
+            ..Default::default()
+        }
+    }
+
+    pub fn with_context(mut self, ctx: impl Into<String>) -> Self {
+        self.inject_context = ctx.into();
+        self
+    }
+}
+
+/// Optional per-turn overrides, structured outputs, cost caps, and client hooks
+/// for [`crate::Client::send_message_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct SendMessageOptions {
+    pub output_schema: Option<Value>,
+    pub system_prompt: Option<String>,
+    pub model_ref: Option<String>,
+    pub allowed_tools: Option<Vec<String>>,
+    pub max_turns: Option<u32>,
+    pub max_cost_usd: Option<f64>,
+    pub client_hooks: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct TurnResult {
     pub run_id: String,
     pub status: String,
     pub text: String,
     pub thinking: String,
+    pub structured_output: Option<Value>,
     pub error: String,
     pub prompt_tokens: i64,
     pub completion_tokens: i64,
     pub total_tokens: i64,
+    pub cost_usd: f64,
+    pub turns: i64,
     pub duration_ms: i64,
     pub events: Vec<RunEvent>,
+}
+
+impl TurnResult {
+    /// Deserializes `structured_output` (or falls back to `text`) into `T`.
+    pub fn structured_as<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
+        if let Some(val) = &self.structured_output {
+            if !val.is_null() {
+                return Ok(serde_json::from_value(val.clone())?);
+            }
+        }
+        let trimmed = self.text.trim();
+        if trimmed.is_empty() {
+            return Err(Error::InvalidInput("turn result contains no structured output".into()));
+        }
+        Ok(serde_json::from_str(trimmed)?)
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

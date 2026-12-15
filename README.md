@@ -9,16 +9,16 @@ Thin, MIT-licensed async Rust SDK for building agentic workflows on top of a run
 
 ## Installation
 
-Add directly from GitHub (`v0.1.1`) in `Cargo.toml`:
+Add directly from GitHub (`v0.2.0`) in `Cargo.toml`:
 
 ```toml
 [dependencies]
-proroots = { git = "https://github.com/threatwinds/proroots-sdk-rust", tag = "v0.1.1" }
+proroots = { git = "https://github.com/threatwinds/proroots-sdk-rust", tag = "v0.2.0" }
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
 ```
 
-*(Once published to crates.io: `proroots = "0.1"`.)*
+*(Enable the optional `schema` feature — `features = ["schema"]` — to derive JSON Schemas directly from `schemars::JsonSchema` structs via `schema_for::<T>()` and `ClientToolDef::from_type::<T>()`. Once published to crates.io: `proroots = "0.2"`.)*
 
 ## Configuration & Transport Security
 
@@ -97,6 +97,7 @@ Every example under `examples/` is compile-checked in CI (`cargo test --all-targ
 | [fork_branches.rs](examples/fork_branches.rs) | Forking a git-backed conversation into parallel Tokio tasks (`fork_conversation`) | `WORKSPACE_CWD=/path/to/repo cargo run --example fork_branches` |
 | [automations_sse.rs](examples/automations_sse.rs) | HMAC-SHA256 webhook trigger (`trigger_automation_webhook`), live SSE stream, and approval gate | `AUTOMATION_ID=my-flow cargo run --example automations_sse` |
 | [recall_and_team.rs](examples/recall_and_team.rs) | Cross-session `search_recall`, listing channels, and posting to a team channel | `cargo run --example recall_and_team` |
+| [structured_hooks.rs](examples/structured_hooks.rs) | `connect_or_spawn`, `with_typed_tool`, `with_output_schema` + `turn.structured_as::<T>()`, `with_pre_tool_use`/`with_post_tool_use` hooks, and `with_max_cost_usd` | `cargo run --example structured_hooks` |
 
 ## API Reference
 
@@ -113,10 +114,12 @@ Every example under `examples/` is compile-checked in CI (`cargo test --all-targ
 - `compact_conversation(id)` / `undo_conversation(id)` / `redo_conversation(id)` / `fork_conversation(id)`
 - `upload_attachment(conv_id, filename, mime_type, data)` / `send_message(conv_id, agent_id, content, attachment_ids)`
 
-### Client-Contributed Tools
-- `declare_client_tools(conv_id, &[ClientToolDef])` — register conversation-scoped client tools.
-- `resolve_client_tool(run_id, request_id, output, error)` — manual resolution when consuming `stream_run` directly (`run_turn` handles this automatically).
-- `clear_client_tools(conv_id)` — clean up declared tools on exit.
+### Typed Tools, Structured Outputs, Hooks & Managed Server
+- `TurnCallbacks::with_typed_tool::<In, _, _>(name, handler)` automatically deserializes tool inputs into `In: DeserializeOwned`. Enable `features = ["schema"]` for `ClientToolDef::from_type::<T>()` and `schema_for::<T>()` via `schemars`.
+- `with_output_schema(schema)` requests schema-constrained JSON output and decodes cleanly via `let out: MyStruct = turn.structured_as()?;`.
+- `with_pre_tool_use` / `with_post_tool_use` intercept tools synchronously via `HookDecision::allow()`, `HookDecision::deny(reason)`, `HookDecision::modify_input(...)`, `HookDecision::modify_output(...)`, and `.with_context(...)`.
+- Inline per-turn controls on `TurnCallbacks`: `with_system_prompt`, `with_model_ref`, `with_allowed_tools`, `with_max_turns`, `with_max_cost_usd` (with `turn.cost_usd` & `turn.turns` reported on completion).
+- `connect_or_spawn(SpawnOptions::default()).await?` attaches to a running server or spawns a local `proroots` subprocess (terminated automatically on `Drop` or `.shutdown()`).
 
 ### Runs, Approvals & Streaming
 - `run_turn(conv_id, agent_id, content, attachment_ids, TurnCallbacks)` — high-level orchestrator.
@@ -138,8 +141,9 @@ Every example under `examples/` is compile-checked in CI (`cargo test --all-targ
 | `question_request` | Waiting for `answer_question` (`question_id`, `content`, `input`) |
 | `question_answered` | Question resolved (`question_id`) |
 | `client_tool_request` | Waiting for `resolve_client_tool` (`approval_id` = request ID, `tool`, `input`) |
+| `hook_request` | Waiting for `resolve_client_hook` (`hook_id`, `hook_event`: `pre_tool_use` / `post_tool_use`, `tool`, `input`, `output`) |
 | `delegate_started` / `delegate_completed` / `delegate_failed` | Sub-agent delegation lifecycle (`delegation_id`, `agent`) |
-| `run_completed` | Terminal success (`prompt_tokens`, `completion_tokens`, `total_tokens`, `duration_ms`) |
+| `run_completed` | Terminal success (`prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`, `turns`, `structured_output`, `duration_ms`) |
 | `run_failed` | Terminal failure or cancellation (`error`, `duration_ms`) |
 
 ### Automations, Recall & Team Channels

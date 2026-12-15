@@ -21,8 +21,8 @@ use url::Url;
 
 use crate::types::{
     Agent, ApprovalDecision, AutomationEvent, AutomationRun, AutomationRunDetail, ClientToolDef,
-    Conversation, ConversationList, Error, Result, RunEvent, RunRecord, ServerConfig, TurnResult,
-    API_CONTRACT, DEFAULT_BASE_URL,
+    Conversation, ConversationList, Error, HookDecision, Result, RunEvent, RunRecord,
+    SendMessageOptions, ServerConfig, TurnResult, API_CONTRACT, DEFAULT_BASE_URL,
 };
 
 type HmacSha256 = Hmac<Sha256>;
@@ -60,15 +60,24 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub type ToolHandler = Arc<dyn Fn(Value) -> BoxFuture<'static, std::result::Result<String, String>> + Send + Sync>;
 pub type ApprovalHandler = Arc<dyn Fn(RunEvent) -> BoxFuture<'static, ApprovalDecision> + Send + Sync>;
 pub type QuestionHandler = Arc<dyn Fn(RunEvent) -> BoxFuture<'static, String> + Send + Sync>;
+pub type HookHandler = Arc<dyn Fn(RunEvent) -> BoxFuture<'static, HookDecision> + Send + Sync>;
 pub type EventHandler = Arc<dyn Fn(&RunEvent) + Send + Sync>;
 
-/// Callbacks for high-level [`Client::run_turn`] orchestration.
+/// Callbacks and per-turn options for high-level [`Client::run_turn`] orchestration.
 #[derive(Default, Clone)]
 pub struct TurnCallbacks {
     pub tool_handlers: HashMap<String, ToolHandler>,
+    pub on_pre_tool_use: Option<HookHandler>,
+    pub on_post_tool_use: Option<HookHandler>,
     pub on_approval: Option<ApprovalHandler>,
     pub on_question: Option<QuestionHandler>,
     pub on_event: Option<EventHandler>,
+    pub output_schema: Option<Value>,
+    pub system_prompt: Option<String>,
+    pub model_ref: Option<String>,
+    pub allowed_tools: Option<Vec<String>>,
+    pub max_turns: Option<u32>,
+    pub max_cost_usd: Option<f64>,
 }
 
 impl TurnCallbacks {
@@ -81,6 +90,81 @@ impl TurnCallbacks {
             name.into(),
             Arc::new(move |input| Box::pin(handler(input))),
         );
+        self
+    }
+
+    /// Registers a typed client-tool handler that automatically deserializes tool
+    /// arguments into `In` before invoking `handler`.
+    pub fn with_typed_tool<In, F, Fut>(mut self, name: impl Into<String>, handler: F) -> Self
+    where
+        In: DeserializeOwned + Send + 'static,
+        F: Fn(In) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = std::result::Result<String, String>> + Send + 'static,
+    {
+        let h = Arc::new(handler);
+        self.tool_handlers.insert(
+            name.into(),
+            Arc::new(move |input| {
+                let h = Arc::clone(&h);
+                Box::pin(async move {
+                    let parsed: In = serde_json::from_value(input)
+                        .map_err(|e| format!("invalid tool input: {e}"))?;
+                    h(parsed).await
+                })
+            }),
+        );
+        self
+    }
+
+    pub fn with_pre_tool_use<F, Fut>(mut self, handler: F) -> Self
+    where
+        F: Fn(RunEvent) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = HookDecision> + Send + 'static,
+    {
+        self.on_pre_tool_use = Some(Arc::new(move |ev| Box::pin(handler(ev))));
+        self
+    }
+
+    pub fn with_post_tool_use<F, Fut>(mut self, handler: F) -> Self
+    where
+        F: Fn(RunEvent) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = HookDecision> + Send + 'static,
+    {
+        self.on_post_tool_use = Some(Arc::new(move |ev| Box::pin(handler(ev))));
+        self
+    }
+
+    pub fn with_output_schema(mut self, schema: Value) -> Self {
+        self.output_schema = Some(schema);
+        self
+    }
+
+    pub fn with_system_prompt(mut self, prompt: impl Into<String>) -> Self {
+        self.system_prompt = Some(prompt.into());
+        self
+    }
+
+    pub fn with_model_ref(mut self, model_ref: impl Into<String>) -> Self {
+        self.model_ref = Some(model_ref.into());
+        self
+    }
+
+    pub fn with_allowed_tools<I, S>(mut self, tools: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.allowed_tools = Some(tools.into_iter().map(Into::into).collect());
+        self
+    }
+
+    pub fn with_max_turns(mut self, max_turns: u32) -> Self {
+        self.max_turns = Some(max_turns);
+        self
+    }
+
+    pub fn with_max_cost_usd(mut self, max_cost_usd: f64) -> Self {
+        self.max_cost_usd = Some(max_cost_usd);
         self
     }
 
@@ -511,10 +595,52 @@ impl Client {
         content: &str,
         attachment_ids: &[String],
     ) -> Result<String> {
+        self.send_message_with_options(
+            conversation_id,
+            agent_id,
+            content,
+            attachment_ids,
+            &SendMessageOptions::default(),
+        )
+        .await
+    }
+
+    /// Appends a user message and starts a run with optional per-turn overrides
+    /// (`output_schema`, `system_prompt`, `model_ref`, `allowed_tools`, `max_turns`,
+    /// `max_cost_usd`, `client_hooks`).
+    pub async fn send_message_with_options(
+        &self,
+        conversation_id: &str,
+        agent_id: &str,
+        content: &str,
+        attachment_ids: &[String],
+        opts: &SendMessageOptions,
+    ) -> Result<String> {
         let seg = Self::escape_segment(conversation_id)?;
         let mut body = json!({ "agent_id": agent_id, "content": content });
         if !attachment_ids.is_empty() {
             body["attachment_ids"] = json!(attachment_ids);
+        }
+        if let Some(schema) = &opts.output_schema {
+            body["output_schema"] = schema.clone();
+        }
+        if let Some(sp) = opts.system_prompt.as_deref().filter(|s| !s.is_empty()) {
+            body["system_prompt"] = json!(sp);
+        }
+        if let Some(mr) = opts.model_ref.as_deref().filter(|s| !s.is_empty()) {
+            body["model_ref"] = json!(mr);
+        }
+        if let Some(allowed) = &opts.allowed_tools {
+            body["allowed_tools"] = json!(allowed);
+        }
+        if let Some(mt) = opts.max_turns.filter(|&v| v > 0) {
+            body["max_turns"] = json!(mt);
+        }
+        if let Some(mc) = opts.max_cost_usd.filter(|&v| v > 0.0) {
+            body["max_cost_usd"] = json!(mc);
+        }
+        if !opts.client_hooks.is_empty() {
+            body["client_hooks"] = json!(opts.client_hooks);
         }
         let resp: Value = self
             .request_json(
@@ -627,6 +753,44 @@ impl Client {
                 "output": output,
                 "error": error
             })),
+        )
+        .await
+    }
+
+    /// Delivers a synchronous `pre_tool_use` or `post_tool_use` hook decision via
+    /// `POST /api/runs/{id}/hook-result`.
+    pub async fn resolve_client_hook(
+        &self,
+        run_id: &str,
+        hook_id: &str,
+        decision: &HookDecision,
+    ) -> Result<()> {
+        let seg = Self::escape_segment(run_id)?;
+        let action = if decision.action.is_empty() {
+            "allow"
+        } else {
+            decision.action.as_str()
+        };
+        let mut body = json!({
+            "hook_id": hook_id,
+            "action": action,
+        });
+        if !decision.reason.is_empty() {
+            body["reason"] = json!(decision.reason);
+        }
+        if let Some(inp) = &decision.updated_input {
+            body["updated_input"] = inp.clone();
+        }
+        if let Some(out) = &decision.updated_output {
+            body["updated_output"] = json!(out);
+        }
+        if !decision.inject_context.is_empty() {
+            body["inject_context"] = json!(decision.inject_context);
+        }
+        self.request_empty(
+            Method::POST,
+            &format!("/api/runs/{seg}/hook-result"),
+            Some(&body),
         )
         .await
     }
@@ -815,8 +979,24 @@ impl Client {
         attachment_ids: &[String],
         callbacks: TurnCallbacks,
     ) -> Result<TurnResult> {
+        let mut client_hooks = Vec::new();
+        if callbacks.on_pre_tool_use.is_some() {
+            client_hooks.push("pre_tool_use".to_string());
+        }
+        if callbacks.on_post_tool_use.is_some() {
+            client_hooks.push("post_tool_use".to_string());
+        }
+        let msg_opts = SendMessageOptions {
+            output_schema: callbacks.output_schema.clone(),
+            system_prompt: callbacks.system_prompt.clone(),
+            model_ref: callbacks.model_ref.clone(),
+            allowed_tools: callbacks.allowed_tools.clone(),
+            max_turns: callbacks.max_turns,
+            max_cost_usd: callbacks.max_cost_usd,
+            client_hooks,
+        };
         let run_id = self
-            .send_message(conversation_id, agent_id, content, attachment_ids)
+            .send_message_with_options(conversation_id, agent_id, content, attachment_ids, &msg_opts)
             .await?;
         let mut rx = self.stream_run(&run_id).await?;
         let mut res = TurnResult {
@@ -875,6 +1055,29 @@ impl Client {
                             .await;
                     }));
                 }
+                "hook_request" => {
+                    let client = self.clone();
+                    let rid = run_id.clone();
+                    let ev_clone = ev.clone();
+                    let pre = callbacks.on_pre_tool_use.clone();
+                    let post = callbacks.on_post_tool_use.clone();
+                    join_handles.push(tokio::spawn(async move {
+                        let dec = match ev_clone.hook_event.as_str() {
+                            "pre_tool_use" => match pre {
+                                Some(h) => h(ev_clone.clone()).await,
+                                None => HookDecision::allow(),
+                            },
+                            "post_tool_use" => match post {
+                                Some(h) => h(ev_clone.clone()).await,
+                                None => HookDecision::allow(),
+                            },
+                            _ => HookDecision::allow(),
+                        };
+                        let _ = client
+                            .resolve_client_hook(&rid, &ev_clone.hook_id, &dec)
+                            .await;
+                    }));
+                }
                 "question_request" => {
                     let client = self.clone();
                     let rid = run_id.clone();
@@ -895,6 +1098,11 @@ impl Client {
                     res.prompt_tokens = ev.prompt_tokens;
                     res.completion_tokens = ev.completion_tokens;
                     res.total_tokens = ev.total_tokens;
+                    res.cost_usd = ev.cost_usd;
+                    res.turns = ev.turns;
+                    if !ev.structured_output.is_null() {
+                        res.structured_output = Some(ev.structured_output.clone());
+                    }
                     res.duration_ms = ev.duration_ms;
                 }
                 "run_failed" => {

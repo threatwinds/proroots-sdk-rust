@@ -1,11 +1,13 @@
 //! Thin, MIT-licensed async Rust SDK for building agentic workflows on top of a
 //! running [Proroots](https://github.com/threatwinds/proroots) server (`API_CONTRACT = 1`).
 //!
-//! Construct a [`Client`] with [`Client::from_env`] (reads `PROROOTS_URL` and
-//! `PROROOTS_AUTH_TOKEN` / `PROROOTS_API_KEY`) or [`Client::new`], verify server
-//! compatibility with [`Client::check_contract`], and drive interactive or
-//! unattended runs via [`Client::run_turn`], [`Client::stream_run`],
-//! [`Client::declare_client_tools`], and the multi-step Automations API.
+//! Construct a [`Client`] with [`Client::from_env`], [`Client::new`], or
+//! [`connect_or_spawn`] (auto-attaches to an existing server or spawns a local
+//! `proroots` subprocess), verify server compatibility with
+//! [`Client::check_contract`], and drive interactive or unattended runs via
+//! [`Client::run_turn`], [`Client::stream_run`], [`Client::declare_client_tools`],
+//! deterministic `pre_tool_use`/`post_tool_use` hooks, structured outputs, and the
+//! multi-step Automations API.
 //!
 //! # Transport Security
 //!
@@ -14,11 +16,15 @@
 //! and validates/escapes URL path segments.
 
 pub mod client;
+pub mod spawn;
 pub mod types;
 
 pub use client::{Client, ClientOptions, RunAutomationOptions, TurnCallbacks};
+pub use spawn::{connect_or_spawn, ManagedClient, SpawnOptions};
+#[cfg(feature = "schema")]
+pub use types::schema_for;
 pub use types::{
     Agent, ApprovalDecision, AutomationEvent, AutomationRun, AutomationRunDetail, ClientToolDef,
-    Conversation, ConversationList, ConversationMessage, Error, Result, RunEvent, RunRecord,
-    ServerConfig, TurnResult, API_CONTRACT, DEFAULT_BASE_URL,
+    Conversation, ConversationList, ConversationMessage, Error, HookDecision, Result, RunEvent,
+    RunRecord, SendMessageOptions, ServerConfig, TurnResult, API_CONTRACT, DEFAULT_BASE_URL,
 };
