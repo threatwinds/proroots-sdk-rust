@@ -441,12 +441,25 @@ impl Client {
         .await
     }
 
+    /// Updates the conversation's reasoning effort (e.g. `"low"`, `"medium"`, `"high"`).
     pub async fn set_conversation_reasoning_effort(&self, id: &str, effort: &str) -> Result<()> {
         let seg = Self::escape_segment(id)?;
         self.request_empty(
             Method::PATCH,
             &format!("/api/conversations/{seg}/reasoning-effort"),
             Some(&json!({ "reasoning_effort": effort })),
+        )
+        .await
+    }
+
+    /// Sets per-thread isolation via `PATCH /api/conversations/{id}/run-mode`.
+    /// Valid values are `""` (workspace default), `"sandbox"`, or `"full"`.
+    pub async fn set_conversation_run_mode(&self, id: &str, run_mode: &str) -> Result<()> {
+        let seg = Self::escape_segment(id)?;
+        self.request_empty(
+            Method::PATCH,
+            &format!("/api/conversations/{seg}/run-mode"),
+            Some(&json!({ "run_mode": run_mode })),
         )
         .await
     }
@@ -571,6 +584,7 @@ impl Client {
 
     // --- Client-Contributed Tools ---
 
+    /// Registers conversation-scoped client tools executed inside this Rust process.
     pub async fn declare_client_tools(
         &self,
         conversation_id: &str,
@@ -585,6 +599,7 @@ impl Client {
         .await
     }
 
+    /// Clears all client tools previously registered on `conversation_id`.
     pub async fn clear_client_tools(&self, conversation_id: &str) -> Result<()> {
         let seg = Self::escape_segment(conversation_id)?;
         self.request_empty::<()>(
@@ -595,6 +610,7 @@ impl Client {
         .await
     }
 
+    /// Delivers a local client-tool output or error back to an active run.
     pub async fn resolve_client_tool(
         &self,
         run_id: &str,
@@ -986,6 +1002,8 @@ impl Client {
         .await
     }
 
+    /// Fires `POST /api/hooks/automation/{id}`, signing the JSON body with
+    /// `X-Proroots-Signature: sha256=<hex>` when `webhook_secret` is provided.
     pub async fn trigger_automation_webhook(
         &self,
         id: &str,
@@ -1032,6 +1050,8 @@ impl Client {
         Ok(resp.json::<AutomationRun>().await?)
     }
 
+    /// Streams live SSE [`AutomationEvent`] updates from
+    /// `GET /api/automation-runs/{run_id}/events` until `run_finished`.
     pub async fn stream_automation_run(
         &self,
         run_id: &str,
