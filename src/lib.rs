@@ -2,11 +2,12 @@
 //! running [Proroots](https://github.com/threatwinds/proroots) server (`API_CONTRACT = 1`).
 //!
 //! Construct a [`Client`] with [`Client::from_env`], [`Client::new`], or
-//! [`connect_or_spawn`] (auto-attaches to an existing server or spawns a local
-//! `proroots` subprocess), verify server compatibility with
+//! [`connect_or_spawn`] (auto-discovers any live local `runtime.json` listener or
+//! spawns a headless `proroots` subprocess), verify server compatibility with
 //! [`Client::check_contract`], and drive interactive or unattended runs via
 //! [`Client::run_turn`], [`Client::stream_run`], [`Client::declare_client_tools`],
-//! deterministic `pre_tool_use`/`post_tool_use` hooks, structured outputs, and the
+//! Stateful Workspace tabs, Workspaces, Team & Multi-Project Crew, Cognitive Memory
+//! & Hybrid Knowledge Graph, Code Audit, Reverse Lab, Traffic Lab, and the
 //! multi-step Automations API.
 //!
 //! # Transport Security
@@ -16,15 +17,20 @@
 //! and validates/escapes URL path segments.
 
 pub mod client;
+mod extensions;
 pub mod spawn;
 pub mod types;
 
 pub use client::{Client, ClientOptions, RunAutomationOptions, TurnCallbacks};
-pub use spawn::{connect_or_spawn, ManagedClient, SpawnOptions};
+pub use spawn::{connect_or_spawn, discover_runtime_url, ManagedClient, SpawnOptions};
 #[cfg(feature = "schema")]
 pub use types::schema_for;
 pub use types::{
-    Agent, ApprovalDecision, AutomationEvent, AutomationRun, AutomationRunDetail, ClientToolDef,
-    Conversation, ConversationList, ConversationMessage, Error, HookDecision, Result, RunEvent,
-    RunRecord, SendMessageOptions, ServerConfig, TurnResult, API_CONTRACT, DEFAULT_BASE_URL,
+    ActiveRunInfo, Agent, ApprovalDecision, AutomationEvent, AutomationRun, AutomationRunDetail,
+    ClientToolDef, CloneTeammateOptions, CodeAuditFindingFilter, Conversation, ConversationList,
+    ConversationMessage, ConversationMessagesPage, ConversationTabsState, CrewProvisionOptions,
+    Error, HireCrewTeammateOptions, HireTeammateOptions, HookDecision, KnowledgeSearchOptions,
+    Memory, ProxyExchangeFilter, Result, RunEvent, RunRecord, SendMessageOptions, ServerConfig,
+    TabActionRequest, TabDescriptor, Teammate, TurnResult, UserProfile, Workspace,
+    WorkspaceOptions, AGENT_EXPLORE, AGENT_GENERAL, AGENT_PLAN, API_CONTRACT, DEFAULT_BASE_URL,
 };

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,6 +33,7 @@ type HmacSha256 = Hmac<Sha256>;
 pub struct ClientOptions {
     pub base_url: Option<String>,
     pub auth_token: Option<String>,
+    pub config_dir: Option<PathBuf>,
     pub timeout: Duration,
     pub upload_timeout: Duration,
 }
@@ -41,6 +43,7 @@ impl Default for ClientOptions {
         Self {
             base_url: None,
             auth_token: None,
+            config_dir: None,
             timeout: Duration::from_secs(30),
             upload_timeout: Duration::from_secs(300),
         }
@@ -214,7 +217,9 @@ impl Client {
     pub fn new(opts: ClientOptions) -> Result<Self> {
         let base_url = opts
             .base_url
-            .or_else(|| std::env::var("PROROOTS_URL").ok())
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| std::env::var("PROROOTS_URL").ok().filter(|s| !s.trim().is_empty()))
+            .or_else(|| crate::spawn::discover_runtime_url(opts.config_dir.as_deref()))
             .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
             .trim()
             .trim_end_matches('/')
@@ -273,7 +278,7 @@ impl Client {
         )))
     }
 
-    fn escape_segment(seg: &str) -> Result<String> {
+    pub(crate) fn escape_segment(seg: &str) -> Result<String> {
         if seg.is_empty()
             || seg == "."
             || seg == ".."
@@ -295,7 +300,7 @@ impl Client {
         Ok(Some(val))
     }
 
-    async fn request_json<T: DeserializeOwned, B: Serialize + ?Sized>(
+    pub(crate) async fn request_json<T: DeserializeOwned, B: Serialize + ?Sized>(
         &self,
         method: Method,
         path: &str,
@@ -325,7 +330,7 @@ impl Client {
         Ok(resp.json::<T>().await?)
     }
 
-    async fn request_empty<B: Serialize + ?Sized>(
+    pub(crate) async fn request_empty<B: Serialize + ?Sized>(
         &self,
         method: Method,
         path: &str,

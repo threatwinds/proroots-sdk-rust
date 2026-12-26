@@ -8,6 +8,13 @@ pub const API_CONTRACT: i64 = 1;
 /// Default local Proroots server URL.
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:8080";
 
+/// Standard built-in General agent ID.
+pub const AGENT_GENERAL: &str = "crew-general";
+/// Standard built-in Plan agent ID.
+pub const AGENT_PLAN: &str = "plan";
+/// Standard built-in Explore agent ID.
+pub const AGENT_EXPLORE: &str = "explore";
+
 /// Errors returned by the Proroots SDK.
 #[derive(Debug, Error)]
 pub enum Error {
@@ -60,11 +67,21 @@ pub struct ServerConfig {
     #[serde(default)]
     pub default_agent: String,
     #[serde(default)]
+    pub default_model: String,
+    #[serde(default)]
+    pub needs_setup: bool,
+    #[serde(default)]
+    pub crew_done: bool,
+    #[serde(default)]
     pub channel: String,
     #[serde(default)]
     pub update_available: bool,
     #[serde(default)]
     pub latest_version: String,
+    #[serde(default)]
+    pub browser_engine: String,
+    #[serde(default)]
+    pub browser_profile_mode: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -100,6 +117,14 @@ pub struct ConversationMessage {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ActiveRunInfo {
+    #[serde(default)]
+    pub run_id: String,
+    #[serde(default)]
+    pub agent_id: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Conversation {
     #[serde(default)]
     pub id: String,
@@ -108,9 +133,19 @@ pub struct Conversation {
     #[serde(default)]
     pub cwd: String,
     #[serde(default)]
+    pub workspace_id: String,
+    #[serde(default)]
+    pub ephemeral_workspace: String,
+    #[serde(default)]
     pub kind: String,
     #[serde(default)]
     pub fork_of: String,
+    #[serde(default)]
+    pub agent_id: String,
+    #[serde(default)]
+    pub model_ref: String,
+    #[serde(default)]
+    pub context_mode: String,
     #[serde(default)]
     pub tool_mode: String,
     #[serde(default)]
@@ -118,11 +153,92 @@ pub struct Conversation {
     #[serde(default)]
     pub run_mode: String,
     #[serde(default)]
+    pub archived: bool,
+    #[serde(default)]
+    pub bookmarked: bool,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
     pub created_at: String,
     #[serde(default)]
     pub updated_at: String,
     #[serde(default)]
     pub messages: Vec<ConversationMessage>,
+    #[serde(default)]
+    pub has_more_messages: bool,
+    #[serde(default)]
+    pub total_messages: i64,
+    #[serde(default)]
+    pub active_run: Option<ActiveRunInfo>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ConversationMessagesPage {
+    #[serde(default)]
+    pub messages: Vec<ConversationMessage>,
+    #[serde(default)]
+    pub has_more: bool,
+    #[serde(default)]
+    pub total_messages: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TabDescriptor {
+    #[serde(default)]
+    pub tab_id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub offset_line: i64,
+    #[serde(default)]
+    pub limit_lines: i64,
+    #[serde(default)]
+    pub total_lines: i64,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ConversationTabsState {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub context_mode: String,
+    #[serde(default)]
+    pub effective_mode: String,
+    #[serde(default)]
+    pub tabs: Vec<TabDescriptor>,
+    #[serde(default)]
+    pub estimated_tokens: i64,
+    #[serde(default)]
+    pub limits: Value,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TabActionRequest {
+    pub action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_mode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tab_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -174,6 +290,8 @@ pub fn schema_for<T: schemars::JsonSchema>() -> Value {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RunEvent {
+    #[serde(default)]
+    pub sequence: i64,
     #[serde(rename = "type", default)]
     pub event_type: String,
     #[serde(default)]
@@ -216,6 +334,8 @@ pub struct RunEvent {
     pub turns: i64,
     #[serde(default)]
     pub structured_output: Value,
+    #[serde(default)]
+    pub receipt: String,
     #[serde(default)]
     pub error: String,
     #[serde(default)]
@@ -398,4 +518,217 @@ pub struct AutomationEvent {
     pub status: String,
     #[serde(skip)]
     pub raw: Value,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Workspace {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub sandbox: bool,
+    #[serde(default)]
+    pub sandbox_image: String,
+    #[serde(default)]
+    pub sandbox_setup: String,
+    #[serde(default)]
+    pub conversation_count: i64,
+    #[serde(default)]
+    pub is_repo: bool,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorkspaceOptions {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sandbox_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sandbox_setup: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Teammate {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub agent_id: String,
+    #[serde(default)]
+    pub workspace_id: String,
+    #[serde(default)]
+    pub home_conversation_id: String,
+    #[serde(default)]
+    pub paused: bool,
+    #[serde(default)]
+    pub structure_access: String,
+    #[serde(default)]
+    pub instructions: String,
+    #[serde(default)]
+    pub skills: Vec<String>,
+    #[serde(default)]
+    pub reports_to: String,
+    #[serde(default)]
+    pub tier: String,
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub department: String,
+    #[serde(default)]
+    pub can_notify_human: String,
+    #[serde(default)]
+    pub schedules: Vec<Value>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HireTeammateOptions {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template_member: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub structure_access: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reports_to: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub department: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_notify_human: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CloneTeammateOptions {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CrewProvisionOptions {
+    pub categories: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub teammates: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_suffix: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub skip_always_general: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HireCrewTeammateOptions {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_suffix: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Memory {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub agent_id: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UserProfile {
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub draft_content: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct KnowledgeSearchOptions {
+    pub query: Option<String>,
+    pub domain: Option<String>,
+    pub language: Option<String>,
+    pub kind: Option<String>,
+    pub tag: Option<String>,
+    pub space: Option<String>,
+    pub workspace_id: Option<String>,
+    pub teammate_id: Option<String>,
+    pub agent_id: Option<String>,
+    pub verified_only: bool,
+    pub include_superseded: bool,
+    pub expand_related: bool,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CodeAuditFindingFilter {
+    pub pillar: Option<String>,
+    pub severity: Option<String>,
+    pub verdict: Option<String>,
+    pub triage_status: Option<String>,
+    pub path: Option<String>,
+    pub cwe: Option<String>,
+    pub query: Option<String>,
+    pub include_fp: bool,
+    pub only_new: bool,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ProxyExchangeFilter {
+    pub session_id: Option<String>,
+    pub conversation_id: Option<String>,
+    pub in_scope_only: bool,
+    pub method: Option<String>,
+    pub status_class: Option<String>,
+    pub mime_category: Option<String>,
+    pub hide_static: bool,
+    pub source: Option<String>,
+    pub modified_only: bool,
+    pub intercepted_only: bool,
+    pub query: Option<String>,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
 }

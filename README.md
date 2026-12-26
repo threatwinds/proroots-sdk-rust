@@ -9,16 +9,16 @@ Thin, MIT-licensed async Rust SDK for building agentic workflows on top of a run
 
 ## Installation
 
-Add directly from GitHub (`v0.2.0`) in `Cargo.toml`:
+Add directly from GitHub (`v0.3.0`) in `Cargo.toml`:
 
 ```toml
 [dependencies]
-proroots = { git = "https://github.com/threatwinds/proroots-sdk-rust", tag = "v0.2.0" }
+proroots = { git = "https://github.com/threatwinds/proroots-sdk-rust", tag = "v0.3.0" }
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
 ```
 
-*(Enable the optional `schema` feature — `features = ["schema"]` — to derive JSON Schemas directly from `schemars::JsonSchema` structs via `schema_for::<T>()` and `ClientToolDef::from_type::<T>()`. Once published to crates.io: `proroots = "0.2"`.)*
+*(Enable the optional `schema` feature — `features = ["schema"]` — to derive JSON Schemas directly from `schemars::JsonSchema` structs via `schema_for::<T>()` and `ClientToolDef::from_type::<T>()`. Once published to crates.io: `proroots = "0.3"`.)*
 
 ## Configuration & Transport Security
 
@@ -26,8 +26,9 @@ serde_json = "1"
 
 | `ClientOptions` Field | Environment Variable | Default | Notes |
 |---|---|---|---|
-| `base_url` | `PROROOTS_URL` | `http://127.0.0.1:8080` | Trailing slash stripped automatically |
+| `base_url` | `PROROOTS_URL` | Live `runtime.json` discovery, then `http://127.0.0.1:8080` | Auto-discovers running desktop/headless Proroots dynamic loopback ports |
 | `auth_token` | `PROROOTS_AUTH_TOKEN`, then `PROROOTS_API_KEY` | *(empty)* | Sent as `Authorization: Bearer <token>` on HTTP, WebSocket, and SSE |
+| `config_dir` | `PROROOTS_CONFIG_DIR` | `~/.config/proroots` | Directory inspected by `discover_runtime_url` for `runtime.json` |
 | `timeout` | — | `30s` | Per-request JSON API timeout |
 | `upload_timeout` | — | `300s` | Multipart attachment upload timeout |
 
@@ -98,21 +99,36 @@ Every example under `examples/` is compile-checked in CI (`cargo test --all-targ
 | [automations_sse.rs](examples/automations_sse.rs) | HMAC-SHA256 webhook trigger (`trigger_automation_webhook`), live SSE stream, and approval gate | `AUTOMATION_ID=my-flow cargo run --example automations_sse` |
 | [recall_and_team.rs](examples/recall_and_team.rs) | Cross-session `search_recall`, listing channels, and posting to a team channel | `cargo run --example recall_and_team` |
 | [structured_hooks.rs](examples/structured_hooks.rs) | `connect_or_spawn`, `with_typed_tool`, `with_output_schema` + `turn.structured_as::<T>()`, `with_pre_tool_use`/`with_post_tool_use` hooks, and `with_max_cost_usd` | `cargo run --example structured_hooks` |
+| [stateful_tabs_and_crew.rs](examples/stateful_tabs_and_crew.rs) | `runtime.json` auto-discovery, `set_conversation_context_mode("stateful")`, Workspaces, 15-category Crew catalog, and Hybrid Knowledge Graph stats | `cargo run --example stateful_tabs_and_crew` |
 
 ## API Reference
 
 ### Config, Models & Agents
+- `discover_runtime_url(config_dir)` — inspects `<config_dir>/runtime.json` and verifies the recorded loopback port is live.
 - `check_contract()` / `get_config()` / `get_version()` / `list_models()`
+- Built-in standard agent constants: `AGENT_GENERAL` (`"crew-general"`), `AGENT_PLAN` (`"plan"`), `AGENT_EXPLORE` (`"explore"`).
 - `list_agents()` / `get_agent(id)` / `create_agent_yaml(id, yaml)` / `delete_agent(id)` / `reload_agents()`
 
-### Conversations & Workspace Control
-- `create_conversation(title, cwd)` / `get_conversation(id)` / `list_conversations(cwd, cursor)` / `delete_conversation(id)`
-- `set_conversation_title(id, title)` / `set_conversation_cwd(id, cwd)`
+### Conversations & Stateful Workspace Tabs
+- `create_conversation(title, cwd)` / `get_conversation(id)` / `list_conversations(cwd, cursor)` / `list_conversation_messages(id, limit, before_id)` / `delete_conversation(id)`
+- `set_conversation_title(id, title)` / `set_conversation_cwd(id, cwd)` / `set_conversation_workspace(id, workspace_id)`
+- `set_conversation_model(id, model_ref)` / `set_conversation_agent(id, agent_id)`
 - `set_conversation_tool_mode(id, mode)` — `"auto"` or `"ask"`
 - `set_conversation_reasoning_effort(id, effort)` — e.g. `"low"`, `"medium"`, `"high"`
 - `set_conversation_run_mode(id, run_mode)` — `""` (workspace default), `"sandbox"`, or `"full"`
+- `set_conversation_context_mode(id, context_mode)` — `""` (instance default), `"classic"`, or `"stateful"`
+- `get_conversation_tabs(id)` / `get_conversation_tab_content(id, tab_id)` / `update_conversation_tabs(id, &TabActionRequest)`
 - `compact_conversation(id)` / `undo_conversation(id)` / `redo_conversation(id)` / `fork_conversation(id)`
 - `upload_attachment(conv_id, filename, mime_type, data)` / `send_message(conv_id, agent_id, content, attachment_ids)`
+
+### Workspaces, Team, Multi-Project Crew, Cognitive Memory & Workbenches
+- **Workspaces**: `list_workspaces` / `get_workspace` / `create_workspace` / `update_workspace` / `delete_workspace`
+- **Team & Crew**: `list_team` / `hire_teammate` / `clone_teammate` / `get_teammate` / `update_teammate` / `delete_teammate` / `get_crew_catalog` / `provision_crew` / `hire_crew_teammate`
+- **Channels, Work Orders & Peer Activity**: `list_channels` / `create_channel` / `get_channel` / `list_channel_messages` / `send_channel_message` / `set_channel_workspace` / `add_channel_member` / `remove_channel_member` / `delete_channel` / `list_work_orders` / `list_peer_threads` / `get_peer_thread_messages`
+- **Cognitive Memory & Hybrid Knowledge Graph**: `get_user_profile` / `save_user_profile` / `list_memories` / `create_memory` / `approve_memory` / `delete_memory` / `list_agent_memories` / `create_agent_memory` / `search_recall` / `search_knowledge` / `get_knowledge_stats` / `get_knowledge` / `create_knowledge` / `delete_knowledge` / `get_knowledge_graph`
+- **Code Audit**: `start_code_audit` / `list_workspace_code_audits` / `list_workspace_code_audit_branches` / `list_code_audits` / `get_code_audit` / `cancel_code_audit` / `list_code_audit_findings` / `triage_code_audit_finding` / `remediate_code_audit_findings`
+- **Reverse Lab**: `list_specimens` / `ingest_specimen` / `get_specimen` / `delete_specimen` / `start_specimen_scan` / `get_specimen_scan`
+- **Traffic Lab**: `get_proxy_status` / `update_proxy_config` / `list_proxy_exchanges` / `get_proxy_exchange` / `list_proxy_rules` / `create_proxy_rule` / `update_proxy_rule` / `delete_proxy_rule` / `list_proxy_intercepts` / `decide_proxy_intercept` / `replay_proxy_request` / `run_proxy_param_study`
 
 ### Typed Tools, Structured Outputs, Hooks & Managed Server
 - `TurnCallbacks::with_typed_tool::<In, _, _>(name, handler)` automatically deserializes tool inputs into `In: DeserializeOwned`. Enable `features = ["schema"]` for `ClientToolDef::from_type::<T>()` and `schema_for::<T>()` via `schemars`.
@@ -142,6 +158,8 @@ Every example under `examples/` is compile-checked in CI (`cargo test --all-targ
 | `question_answered` | Question resolved (`question_id`) |
 | `client_tool_request` | Waiting for `resolve_client_tool` (`approval_id` = request ID, `tool`, `input`) |
 | `hook_request` | Waiting for `resolve_client_hook` (`hook_id`, `hook_event`: `pre_tool_use` / `post_tool_use`, `tool`, `input`, `output`) |
+| `tab_updated` | Stateful Workspace tab opened, updated, scrolled, pinned, or closed (`input`) |
+| `memory_retrieved` | Automatic agentic memory retrieval attached relevant entries (`input`) |
 | `delegate_started` / `delegate_completed` / `delegate_failed` | Sub-agent delegation lifecycle (`delegation_id`, `agent`) |
 | `run_completed` | Terminal success (`prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`, `turns`, `structured_output`, `duration_ms`) |
 | `run_failed` | Terminal failure or cancellation (`error`, `duration_ms`) |
