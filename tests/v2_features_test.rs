@@ -228,7 +228,7 @@ async fn connect_or_spawn_structured_output_typed_tool_and_hooks() {
 
                 let resp = match (method, path) {
                     ("GET", "/api/public/version") => {
-                        reply(200, Some(json!({"version": "0.4.0", "api_contract": 1})))
+                        reply(200, Some(json!({"version": "0.3.90", "api_contract": 2})))
                     }
                     ("POST", "/api/conversations/c1/messages") => {
                         cap.lock().await["message"] =

@@ -1,6 +1,6 @@
 //! Example: auto-discover a running Proroots server via `runtime.json`,
-//! configure Stateful Workspace tabs, inspect Workspaces & the 15-category Crew
-//! catalog, and read Hybrid Knowledge Graph stats.
+//! configure Stateful Workspace tabs, inspect Workspaces & configured Agents,
+//! and read Hybrid Knowledge Graph stats.
 //!
 //! Run:
 //!   cargo run --example stateful_tabs_and_crew
@@ -25,8 +25,8 @@ async fn main() -> proroots::Result<()> {
     let workspaces = client.list_workspaces().await?;
     println!("Registered workspaces: {}", workspaces.len());
 
-    let crew = client.get_crew_catalog().await?;
-    println!("Crew categories available: {}", crew.len());
+    let agents = client.list_agents().await?;
+    println!("Configured agents: {}", agents.len());
 
     let conv = client
         .create_conversation("Rust Stateful Tabs Demo", None)

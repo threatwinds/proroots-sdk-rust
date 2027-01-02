@@ -1331,7 +1331,7 @@ impl Client {
         Ok(rx)
     }
 
-    // --- Recall & Teams ---
+    // --- Recall ---
 
     pub async fn search_recall(&self, query: &str, limit: Option<u32>) -> Result<Vec<Value>> {
         let mut s = url::form_urlencoded::Serializer::new(String::new());
@@ -1342,25 +1342,5 @@ impl Client {
         let path = format!("/api/recall?{}", s.finish());
         self.request_json::<Vec<Value>, ()>(Method::GET, &path, None)
             .await
-    }
-
-    pub async fn list_team(&self) -> Result<Value> {
-        self.request_json::<Value, ()>(Method::GET, "/api/team", None)
-            .await
-    }
-
-    pub async fn list_channels(&self) -> Result<Vec<Value>> {
-        self.request_json::<Vec<Value>, ()>(Method::GET, "/api/team/channels", None)
-            .await
-    }
-
-    pub async fn send_channel_message(&self, channel_id: &str, content: &str) -> Result<Value> {
-        let seg = Self::escape_segment(channel_id)?;
-        self.request_json(
-            Method::POST,
-            &format!("/api/team/channels/{seg}/messages"),
-            Some(&json!({ "content": content })),
-        )
-        .await
     }
 }

@@ -3,22 +3,22 @@
 [![CI](https://github.com/threatwinds/proroots-sdk-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/threatwinds/proroots-sdk-rust/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Thin, MIT-licensed async Rust SDK for building agentic workflows on top of a running [Proroots](https://github.com/threatwinds/proroots) server (`API_CONTRACT = 1`).
+Thin, MIT-licensed async Rust SDK for building agentic workflows on top of a running [Proroots](https://github.com/threatwinds/proroots) server (`API_CONTRACT = 2`).
 
 `proroots` handles the runtime (LLM routing, memory/recall, Docker sandboxing, browser/shell/LSP tools, vaults, policy enforcement, persistence); this crate lets your Rust services orchestrate conversations, expose native async Rust closures as agent tools, stream live WebSocket/SSE events, and trigger multi-step automations.
 
 ## Installation
 
-Add directly from GitHub (`v0.3.0`) in `Cargo.toml`:
+Add directly from GitHub (`v0.4.0`) in `Cargo.toml`:
 
 ```toml
 [dependencies]
-proroots = { git = "https://github.com/threatwinds/proroots-sdk-rust", tag = "v0.3.0" }
+proroots = { git = "https://github.com/threatwinds/proroots-sdk-rust", tag = "v0.4.0" }
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
 ```
 
-*(Enable the optional `schema` feature — `features = ["schema"]` — to derive JSON Schemas directly from `schemars::JsonSchema` structs via `schema_for::<T>()` and `ClientToolDef::from_type::<T>()`. Once published to crates.io: `proroots = "0.3"`.)*
+*(Enable the optional `schema` feature — `features = ["schema"]` — to derive JSON Schemas directly from `schemars::JsonSchema` structs via `schema_for::<T>()` and `ClientToolDef::from_type::<T>()`. Once published to crates.io: `proroots = "0.4"`.)*
 
 ## Configuration & Transport Security
 
@@ -97,16 +97,16 @@ Every example under `examples/` is compile-checked in CI (`cargo test --all-targ
 | [client_tools.rs](examples/client_tools.rs) | Async native Rust client tools, policy-based scoped approvals, and `with_question` | `cargo run --example client_tools` |
 | [fork_branches.rs](examples/fork_branches.rs) | Forking a git-backed conversation into parallel Tokio tasks (`fork_conversation`) | `WORKSPACE_CWD=/path/to/repo cargo run --example fork_branches` |
 | [automations_sse.rs](examples/automations_sse.rs) | HMAC-SHA256 webhook trigger (`trigger_automation_webhook`), live SSE stream, and approval gate | `AUTOMATION_ID=my-flow cargo run --example automations_sse` |
-| [recall_and_team.rs](examples/recall_and_team.rs) | Cross-session `search_recall`, listing channels, and posting to a team channel | `cargo run --example recall_and_team` |
+| [recall_and_team.rs](examples/recall_and_team.rs) | Cross-session `search_recall` and inspecting standing memories (`list_memories`) | `cargo run --example recall_and_team` |
 | [structured_hooks.rs](examples/structured_hooks.rs) | `connect_or_spawn`, `with_typed_tool`, `with_output_schema` + `turn.structured_as::<T>()`, `with_pre_tool_use`/`with_post_tool_use` hooks, and `with_max_cost_usd` | `cargo run --example structured_hooks` |
-| [stateful_tabs_and_crew.rs](examples/stateful_tabs_and_crew.rs) | `runtime.json` auto-discovery, `set_conversation_context_mode("stateful")`, Workspaces, 15-category Crew catalog, and Hybrid Knowledge Graph stats | `cargo run --example stateful_tabs_and_crew` |
+| [stateful_tabs_and_crew.rs](examples/stateful_tabs_and_crew.rs) | `runtime.json` auto-discovery, `set_conversation_context_mode("stateful")`, Workspaces, Agents, and Hybrid Knowledge Graph stats | `cargo run --example stateful_tabs_and_crew` |
 
 ## API Reference
 
 ### Config, Models & Agents
 - `discover_runtime_url(config_dir)` — inspects `<config_dir>/runtime.json` and verifies the recorded loopback port is live.
 - `check_contract()` / `get_config()` / `get_version()` / `list_models()`
-- Built-in standard agent constants: `AGENT_GENERAL` (`"crew-general"`), `AGENT_PLAN` (`"plan"`), `AGENT_EXPLORE` (`"explore"`).
+- Built-in standard agent constants: `AGENT_GENERAL` (`"general"`), `AGENT_PLAN` (`"plan"`), `AGENT_EXPLORE` (`"explore"`).
 - `list_agents()` / `get_agent(id)` / `create_agent_yaml(id, yaml)` / `delete_agent(id)` / `reload_agents()`
 
 ### Conversations & Stateful Workspace Tabs
@@ -121,11 +121,10 @@ Every example under `examples/` is compile-checked in CI (`cargo test --all-targ
 - `compact_conversation(id)` / `undo_conversation(id)` / `redo_conversation(id)` / `fork_conversation(id)`
 - `upload_attachment(conv_id, filename, mime_type, data)` / `send_message(conv_id, agent_id, content, attachment_ids)`
 
-### Workspaces, Team, Multi-Project Crew, Cognitive Memory & Workbenches
+### Workspaces, Interactive Workbenches, Cognitive Memory & Security Workbenches
 - **Workspaces**: `list_workspaces` / `get_workspace` / `create_workspace` / `update_workspace` / `delete_workspace`
-- **Team & Crew**: `list_team` / `hire_teammate` / `clone_teammate` / `get_teammate` / `update_teammate` / `delete_teammate` / `get_crew_catalog` / `provision_crew` / `hire_crew_teammate`
-- **Channels, Work Orders & Peer Activity**: `list_channels` / `create_channel` / `get_channel` / `list_channel_messages` / `send_channel_message` / `set_channel_workspace` / `add_channel_member` / `remove_channel_member` / `delete_channel` / `list_work_orders` / `list_peer_threads` / `get_peer_thread_messages`
-- **Cognitive Memory & Hybrid Knowledge Graph**: `get_user_profile` / `save_user_profile` / `list_memories` / `create_memory` / `approve_memory` / `delete_memory` / `list_agent_memories` / `create_agent_memory` / `search_recall` / `search_knowledge` / `get_knowledge_stats` / `get_knowledge` / `create_knowledge` / `delete_knowledge` / `get_knowledge_graph`
+- **Python Notebook & Conversation Files**: `get_conversation_notebook` / `execute_conversation_notebook_cell` / `mutate_conversation_notebook_cells` / `restart_conversation_notebook` / `export_conversation_notebook` / `list_conversation_files` / `read_conversation_file` / `write_conversation_file`
+- **Cognitive Memory, AI Feedback & Hybrid Knowledge Graph**: `get_user_profile` / `save_user_profile` / `list_memories` / `create_memory` / `approve_memory` / `delete_memory` / `list_agent_memories` / `create_agent_memory` / `search_recall` / `search_knowledge` / `get_knowledge_stats` / `get_knowledge` / `create_knowledge` / `delete_knowledge` / `get_knowledge_graph` / `list_conversation_feedback` / `submit_feedback` / `delete_feedback`
 - **Code Audit**: `start_code_audit` / `list_workspace_code_audits` / `list_workspace_code_audit_branches` / `list_code_audits` / `get_code_audit` / `cancel_code_audit` / `list_code_audit_findings` / `triage_code_audit_finding` / `remediate_code_audit_findings`
 - **Reverse Lab**: `list_specimens` / `ingest_specimen` / `get_specimen` / `delete_specimen` / `start_specimen_scan` / `get_specimen_scan`
 - **Traffic Lab**: `get_proxy_status` / `update_proxy_config` / `list_proxy_exchanges` / `get_proxy_exchange` / `list_proxy_rules` / `create_proxy_rule` / `update_proxy_rule` / `delete_proxy_rule` / `list_proxy_intercepts` / `decide_proxy_intercept` / `replay_proxy_request` / `run_proxy_param_study`
@@ -164,13 +163,13 @@ Every example under `examples/` is compile-checked in CI (`cargo test --all-targ
 | `run_completed` | Terminal success (`prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd`, `turns`, `structured_output`, `duration_ms`) |
 | `run_failed` | Terminal failure or cancellation (`error`, `duration_ms`) |
 
-### Automations, Recall & Team Channels
+### Automations & Recall
 - `list_automations` / `get_automation` / `create_automation` / `update_automation` / `delete_automation` / `publish_automation`
 - `run_automation(id, &RunAutomationOptions)` / `get_automation_run(run_id)` / `cancel_automation_run(run_id)`
 - `approve_automation_run(run_id, note)` / `reject_automation_run(run_id, note)`
 - `trigger_automation_webhook(id, &payload, webhook_secret)` — signs JSON body with `X-Proroots-Signature: sha256=<hex>`.
 - `stream_automation_run(run_id)` — returns an `mpsc::Receiver<Result<AutomationEvent>>` streaming SSE until `run_finished`.
-- `search_recall(query, limit)` / `list_team()` / `list_channels()` / `send_channel_message(channel_id, content)`
+- `search_recall(query, limit)`
 
 ### Error Handling
 
@@ -189,7 +188,7 @@ match client.get_conversation("missing-id").await {
 
 | Repository | Description |
 |---|---|
-| [threatwinds/proroots](https://github.com/threatwinds/proroots) | Proroots self-hosted agent runtime + ACP IDE bridge ([docs/acp.md](https://github.com/threatwinds/proroots/blob/main/docs/acp.md)) |
+| [threatwinds/proroots](https://github.com/threatwinds/proroots) | Proroots self-hosted agent runtime & desktop workspace |
 | [threatwinds/proroots-sdk-go](https://github.com/threatwinds/proroots-sdk-go) | Go SDK (`github.com/threatwinds/proroots-sdk-go`) |
 | [threatwinds/proroots-sdk-python](https://github.com/threatwinds/proroots-sdk-python) | Python SDK (`proroots`) |
 | [threatwinds/proroots-sdk-ts](https://github.com/threatwinds/proroots-sdk-ts) | TypeScript / Node.js SDK (`@threatwinds/proroots`) |

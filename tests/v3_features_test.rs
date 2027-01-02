@@ -1,9 +1,8 @@
 use std::net::TcpListener as StdTcpListener;
 
 use proroots::{
-    discover_runtime_url, Client, ClientOptions, CloneTeammateOptions, HireTeammateOptions,
-    KnowledgeSearchOptions, WorkspaceOptions, AGENT_EXPLORE, AGENT_GENERAL, AGENT_PLAN,
-    DEFAULT_BASE_URL,
+    discover_runtime_url, Client, ClientOptions, KnowledgeSearchOptions, WorkspaceOptions,
+    AGENT_EXPLORE, AGENT_GENERAL, AGENT_PLAN, DEFAULT_BASE_URL,
 };
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -68,10 +67,10 @@ fn discover_runtime_url_live_and_stale() {
 }
 
 #[tokio::test]
-async fn v3_stateful_tabs_workspaces_team_knowledge_and_workbenches() {
+async fn v4_stateful_tabs_workspaces_notebook_files_knowledge_and_workbenches() {
     assert_eq!(
         (AGENT_GENERAL, AGENT_PLAN, AGENT_EXPLORE),
-        ("crew-general", "plan", "explore")
+        ("general", "plan", "explore")
     );
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -128,15 +127,18 @@ async fn v3_stateful_tabs_workspaces_team_knowledge_and_workbenches() {
                         201,
                         json!({"id": "ws-1", "name": "Core", "path": "/tmp/core", "is_repo": true}),
                     ),
-                    ("POST", "/api/team/teammates") => (
-                        201,
-                        json!({"id": "tm-1", "name": req_json["name"], "agent_id": "crew-cyber"}),
+                    ("POST", "/api/conversations/conv-1/notebooks/main/execute") => (
+                        200,
+                        json!({"outcome": {"stdout": "42\n"}, "notebook": {"tab": "main"}}),
                     ),
-                    ("POST", "/api/team/teammates/tm-1/clone") => (
-                        201,
-                        json!({"id": "tm-2", "name": req_json["name"], "agent_id": "crew-cyber"}),
+                    ("PUT", "/api/conversations/conv-1/files/write") => (
+                        200,
+                        json!({"path": req_json["path"], "bytes": 6}),
                     ),
-                    ("GET", "/api/admin/crew") => (200, json!([{"id": "cyber"}])),
+                    ("GET", "/api/conversations/conv-1/feedback") => (
+                        200,
+                        json!({"feedback": [{"completion_id": "cmpl-1", "rating": "up"}]}),
+                    ),
                     ("POST", "/api/memories") => {
                         (201, json!({"id": "m-1", "content": req_json["content"], "status": "active"}))
                     }
@@ -188,32 +190,20 @@ async fn v3_stateful_tabs_workspaces_team_knowledge_and_workbenches() {
         .unwrap();
     assert_eq!(ws.id, "ws-1");
 
-    let tm = client
-        .hire_teammate(&HireTeammateOptions {
-            name: "schneier-core".into(),
-            category_id: Some("cyber".into()),
-            template_member: Some("schneier-1".into()),
-            workspace_id: Some(ws.id.clone()),
-            ..Default::default()
-        })
+    let nb = client
+        .execute_conversation_notebook_cell("conv-1", "main", Some("cell-1"), "print(6 * 7)", false)
         .await
         .unwrap();
-    assert_eq!(tm.id, "tm-1");
+    assert_eq!(nb["notebook"]["tab"], "main");
 
-    let cloned = client
-        .clone_teammate(
-            &tm.id,
-            &CloneTeammateOptions {
-                name: "schneier-api".into(),
-                ..Default::default()
-            },
-        )
+    let wr = client
+        .write_conversation_file("conv-1", "notes.txt", "hello\n")
         .await
         .unwrap();
-    assert_eq!(cloned.name, "schneier-api");
+    assert_eq!(wr["path"], "notes.txt");
 
-    let crew = client.get_crew_catalog().await.unwrap();
-    assert_eq!(crew.len(), 1);
+    let fb = client.list_conversation_feedback("conv-1").await.unwrap();
+    assert_eq!(fb["feedback"].as_array().unwrap().len(), 1);
 
     let mem = client.create_memory("Use rustls").await.unwrap();
     assert_eq!(mem.id, "m-1");

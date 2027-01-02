@@ -3,13 +3,13 @@ use serde_json::Value;
 use thiserror::Error;
 
 /// API contract version targeted by this SDK.
-pub const API_CONTRACT: i64 = 1;
+pub const API_CONTRACT: i64 = 2;
 
 /// Default local Proroots server URL.
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:8080";
 
 /// Standard built-in General agent ID.
-pub const AGENT_GENERAL: &str = "crew-general";
+pub const AGENT_GENERAL: &str = "general";
 /// Standard built-in Plan agent ID.
 pub const AGENT_PLAN: &str = "plan";
 /// Standard built-in Explore agent ID.
@@ -70,8 +70,6 @@ pub struct ServerConfig {
     pub default_model: String,
     #[serde(default)]
     pub needs_setup: bool,
-    #[serde(default)]
-    pub crew_done: bool,
     #[serde(default)]
     pub channel: String,
     #[serde(default)]
@@ -559,103 +557,6 @@ pub struct WorkspaceOptions {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct Teammate {
-    #[serde(default)]
-    pub id: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub agent_id: String,
-    #[serde(default)]
-    pub workspace_id: String,
-    #[serde(default)]
-    pub home_conversation_id: String,
-    #[serde(default)]
-    pub paused: bool,
-    #[serde(default)]
-    pub structure_access: String,
-    #[serde(default)]
-    pub instructions: String,
-    #[serde(default)]
-    pub skills: Vec<String>,
-    #[serde(default)]
-    pub reports_to: String,
-    #[serde(default)]
-    pub tier: String,
-    #[serde(default)]
-    pub role: String,
-    #[serde(default)]
-    pub department: String,
-    #[serde(default)]
-    pub can_notify_human: String,
-    #[serde(default)]
-    pub schedules: Vec<Value>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct HireTeammateOptions {
-    pub name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub agent_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub category_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub template_member: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model_ref: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub workspace_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub structure_access: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reports_to: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tier: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub role: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub department: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub can_notify_human: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct CloneTeammateOptions {
-    pub name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub workspace_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub role: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct CrewProvisionOptions {
-    pub categories: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub teammates: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model_ref: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub workspace_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name_suffix: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
-    pub skip_always_general: bool,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct HireCrewTeammateOptions {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model_ref: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub workspace_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name_suffix: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub custom_name: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Memory {
     #[serde(default)]
     pub id: String,
@@ -692,7 +593,6 @@ pub struct KnowledgeSearchOptions {
     pub tag: Option<String>,
     pub space: Option<String>,
     pub workspace_id: Option<String>,
-    pub teammate_id: Option<String>,
     pub agent_id: Option<String>,
     pub verified_only: bool,
     pub include_superseded: bool,

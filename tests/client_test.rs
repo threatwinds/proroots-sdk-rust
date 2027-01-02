@@ -259,7 +259,7 @@ async fn run_turn_client_tools_approvals_questions_and_sse() {
                             200,
                             "OK",
                             "application/json",
-                            json!({"version": "v0.3.9", "api_contract": 1, "default_agent": "crew-general"})
+                            json!({"version": "v0.3.90", "api_contract": 2, "default_agent": "general"})
                                 .to_string()
                                 .into_bytes(),
                         ),
@@ -356,7 +356,7 @@ async fn run_turn_client_tools_approvals_questions_and_sse() {
     .unwrap();
 
     let cfg = client.check_contract().await.unwrap();
-    assert_eq!(cfg.default_agent, "crew-general");
+    assert_eq!(cfg.default_agent, "general");
 
     let missing_err = client.get_conversation("missing").await.unwrap_err();
     assert!(missing_err.is_not_found());

@@ -3,10 +3,9 @@ use serde_json::{json, Value};
 
 use crate::client::Client;
 use crate::types::{
-    CloneTeammateOptions, CodeAuditFindingFilter, ConversationMessage, ConversationMessagesPage,
-    ConversationTabsState, CrewProvisionOptions, Error, HireCrewTeammateOptions,
-    HireTeammateOptions, KnowledgeSearchOptions, Memory, ProxyExchangeFilter, Result,
-    TabActionRequest, Teammate, UserProfile, Workspace, WorkspaceOptions,
+    CodeAuditFindingFilter, ConversationMessagesPage, ConversationTabsState, Error,
+    KnowledgeSearchOptions, Memory, ProxyExchangeFilter, Result, TabActionRequest, UserProfile,
+    Workspace, WorkspaceOptions,
 };
 
 impl Client {
@@ -165,234 +164,6 @@ impl Client {
             .await
     }
 
-    // --- Team, Multi-Project Crew, Channels, Work Orders & Peer Activity ---
-
-    pub async fn hire_teammate(&self, opts: &HireTeammateOptions) -> Result<Teammate> {
-        self.request_json(Method::POST, "/api/team/teammates", Some(opts))
-            .await
-    }
-
-    pub async fn clone_teammate(
-        &self,
-        teammate_id: &str,
-        opts: &CloneTeammateOptions,
-    ) -> Result<Teammate> {
-        let seg = Self::escape_segment(teammate_id)?;
-        self.request_json(
-            Method::POST,
-            &format!("/api/team/teammates/{seg}/clone"),
-            Some(opts),
-        )
-        .await
-    }
-
-    pub async fn get_teammate(&self, teammate_id: &str) -> Result<Teammate> {
-        let seg = Self::escape_segment(teammate_id)?;
-        self.request_json::<Teammate, ()>(
-            Method::GET,
-            &format!("/api/team/teammates/{seg}"),
-            None,
-        )
-        .await
-    }
-
-    pub async fn update_teammate(&self, teammate_id: &str, patch: &Value) -> Result<Teammate> {
-        let seg = Self::escape_segment(teammate_id)?;
-        self.request_json(
-            Method::PUT,
-            &format!("/api/team/teammates/{seg}"),
-            Some(patch),
-        )
-        .await
-    }
-
-    pub async fn delete_teammate(&self, teammate_id: &str) -> Result<()> {
-        let seg = Self::escape_segment(teammate_id)?;
-        self.request_empty::<()>(
-            Method::DELETE,
-            &format!("/api/team/teammates/{seg}"),
-            None,
-        )
-        .await
-    }
-
-    pub async fn create_channel(
-        &self,
-        name: &str,
-        description: &str,
-        workspace_id: Option<&str>,
-    ) -> Result<Value> {
-        let mut body = json!({ "name": name, "description": description });
-        if let Some(ws) = workspace_id.filter(|s| !s.is_empty()) {
-            body["workspace_id"] = json!(ws);
-        }
-        self.request_json(Method::POST, "/api/team/channels", Some(&body))
-            .await
-    }
-
-    pub async fn get_channel(&self, channel_id: &str) -> Result<Value> {
-        let seg = Self::escape_segment(channel_id)?;
-        self.request_json::<Value, ()>(Method::GET, &format!("/api/team/channels/{seg}"), None)
-            .await
-    }
-
-    pub async fn list_channel_messages(
-        &self,
-        channel_id: &str,
-        limit: Option<u32>,
-        before_id: Option<i64>,
-    ) -> Result<Vec<ConversationMessage>> {
-        let seg = Self::escape_segment(channel_id)?;
-        let mut s = url::form_urlencoded::Serializer::new(String::new());
-        if let Some(l) = limit.filter(|&v| v > 0) {
-            s.append_pair("limit", &l.to_string());
-        }
-        if let Some(b) = before_id.filter(|&v| v > 0) {
-            s.append_pair("before_id", &b.to_string());
-        }
-        let qs = s.finish();
-        let path = if qs.is_empty() {
-            format!("/api/team/channels/{seg}/messages")
-        } else {
-            format!("/api/team/channels/{seg}/messages?{qs}")
-        };
-        let raw: Value = self.request_json::<Value, ()>(Method::GET, &path, None).await?;
-        if raw.is_array() {
-            return Ok(serde_json::from_value(raw)?);
-        }
-        let page: ConversationMessagesPage = serde_json::from_value(raw)?;
-        Ok(page.messages)
-    }
-
-    pub async fn set_channel_workspace(
-        &self,
-        channel_id: &str,
-        workspace_id: &str,
-    ) -> Result<Value> {
-        let seg = Self::escape_segment(channel_id)?;
-        self.request_json(
-            Method::PUT,
-            &format!("/api/team/channels/{seg}/workspace"),
-            Some(&json!({ "workspace_id": workspace_id })),
-        )
-        .await
-    }
-
-    pub async fn add_channel_member(
-        &self,
-        channel_id: &str,
-        teammate_id: &str,
-        role: Option<&str>,
-    ) -> Result<()> {
-        let seg = Self::escape_segment(channel_id)?;
-        let mut body = json!({ "kind": "teammate", "ref_id": teammate_id });
-        if let Some(r) = role.filter(|s| !s.is_empty()) {
-            body["role"] = json!(r);
-        }
-        self.request_empty(
-            Method::POST,
-            &format!("/api/team/channels/{seg}/members"),
-            Some(&body),
-        )
-        .await
-    }
-
-    pub async fn remove_channel_member(&self, channel_id: &str, teammate_id: &str) -> Result<()> {
-        let c_seg = Self::escape_segment(channel_id)?;
-        let t_seg = Self::escape_segment(teammate_id)?;
-        self.request_empty::<()>(
-            Method::DELETE,
-            &format!("/api/team/channels/{c_seg}/members/teammate/{t_seg}"),
-            None,
-        )
-        .await
-    }
-
-    pub async fn delete_channel(&self, channel_id: &str) -> Result<()> {
-        let seg = Self::escape_segment(channel_id)?;
-        self.request_empty::<()>(Method::DELETE, &format!("/api/team/channels/{seg}"), None)
-            .await
-    }
-
-    pub async fn list_work_orders(
-        &self,
-        status: Option<&str>,
-        teammate_id: Option<&str>,
-        batch_id: Option<&str>,
-    ) -> Result<Vec<Value>> {
-        let mut s = url::form_urlencoded::Serializer::new(String::new());
-        if let Some(st) = status.filter(|v| !v.is_empty()) {
-            s.append_pair("status", st);
-        }
-        if let Some(tm) = teammate_id.filter(|v| !v.is_empty()) {
-            s.append_pair("teammate_id", tm);
-        }
-        if let Some(b) = batch_id.filter(|v| !v.is_empty()) {
-            s.append_pair("batch_id", b);
-        }
-        let qs = s.finish();
-        let path = if qs.is_empty() {
-            "/api/team/work-orders".to_string()
-        } else {
-            format!("/api/team/work-orders?{qs}")
-        };
-        let raw: Value = self.request_json::<Value, ()>(Method::GET, &path, None).await?;
-        Ok(raw
-            .get("work_orders")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default())
-    }
-
-    pub async fn list_peer_threads(&self) -> Result<Vec<Value>> {
-        let raw: Value = self
-            .request_json::<Value, ()>(Method::GET, "/api/team/peer-threads", None)
-            .await?;
-        Ok(raw
-            .get("peer_threads")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default())
-    }
-
-    pub async fn get_peer_thread_messages(
-        &self,
-        thread_id: &str,
-        limit: Option<u32>,
-    ) -> Result<Value> {
-        let seg = Self::escape_segment(thread_id)?;
-        let path = match limit.filter(|&v| v > 0) {
-            Some(l) => format!("/api/team/peer-threads/{seg}/messages?limit={l}"),
-            None => format!("/api/team/peer-threads/{seg}/messages"),
-        };
-        self.request_json::<Value, ()>(Method::GET, &path, None)
-            .await
-    }
-
-    pub async fn get_crew_catalog(&self) -> Result<Vec<Value>> {
-        self.request_json::<Vec<Value>, ()>(Method::GET, "/api/admin/crew", None)
-            .await
-    }
-
-    pub async fn provision_crew(&self, opts: &CrewProvisionOptions) -> Result<Value> {
-        self.request_json(Method::POST, "/api/admin/crew/provision", Some(opts))
-            .await
-    }
-
-    pub async fn hire_crew_teammate(
-        &self,
-        template_name: &str,
-        opts: &HireCrewTeammateOptions,
-    ) -> Result<Value> {
-        let seg = Self::escape_segment(template_name)?;
-        self.request_json(
-            Method::POST,
-            &format!("/api/admin/crew/teammates/{seg}/hire"),
-            Some(opts),
-        )
-        .await
-    }
-
     // --- Cognitive Memory, Profile & Hybrid Knowledge Graph ---
 
     pub async fn get_user_profile(&self) -> Result<UserProfile> {
@@ -469,7 +240,6 @@ impl Client {
             ("tag", opts.tag.as_deref()),
             ("space", opts.space.as_deref()),
             ("workspace_id", opts.workspace_id.as_deref()),
-            ("teammate_id", opts.teammate_id.as_deref()),
             ("agent_id", opts.agent_id.as_deref()),
         ] {
             if let Some(val) = v.filter(|x| !x.is_empty()) {
@@ -906,5 +676,181 @@ impl Client {
     pub async fn run_proxy_param_study(&self, req: &Value) -> Result<Value> {
         self.request_json(Method::POST, "/api/proxy/studies", Some(req))
             .await
+    }
+
+    // --- Interactive Workbenches (Python Notebook & Code/Files) & AI Feedback ---
+
+    pub async fn get_conversation_notebook(
+        &self,
+        conversation_id: &str,
+        tab: &str,
+    ) -> Result<Value> {
+        let c_seg = Self::escape_segment(conversation_id)?;
+        let t_seg = Self::escape_segment(tab)?;
+        self.request_json::<Value, ()>(
+            Method::GET,
+            &format!("/api/conversations/{c_seg}/notebooks/{t_seg}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn execute_conversation_notebook_cell(
+        &self,
+        conversation_id: &str,
+        tab: &str,
+        cell_id: Option<&str>,
+        code: &str,
+        reset: bool,
+    ) -> Result<Value> {
+        let c_seg = Self::escape_segment(conversation_id)?;
+        let t_seg = Self::escape_segment(tab)?;
+        let mut body = json!({ "code": code, "reset": reset });
+        if let Some(cid) = cell_id.filter(|s| !s.is_empty()) {
+            body["cell_id"] = json!(cid);
+        }
+        self.request_json(
+            Method::POST,
+            &format!("/api/conversations/{c_seg}/notebooks/{t_seg}/execute"),
+            Some(&body),
+        )
+        .await
+    }
+
+    pub async fn mutate_conversation_notebook_cells(
+        &self,
+        conversation_id: &str,
+        tab: &str,
+        mutation: &Value,
+    ) -> Result<Value> {
+        let c_seg = Self::escape_segment(conversation_id)?;
+        let t_seg = Self::escape_segment(tab)?;
+        self.request_json(
+            Method::POST,
+            &format!("/api/conversations/{c_seg}/notebooks/{t_seg}/cells"),
+            Some(mutation),
+        )
+        .await
+    }
+
+    pub async fn restart_conversation_notebook(
+        &self,
+        conversation_id: &str,
+        tab: &str,
+        clear_outputs: bool,
+    ) -> Result<Value> {
+        let c_seg = Self::escape_segment(conversation_id)?;
+        let t_seg = Self::escape_segment(tab)?;
+        self.request_json(
+            Method::POST,
+            &format!("/api/conversations/{c_seg}/notebooks/{t_seg}/restart"),
+            Some(&json!({ "clear_outputs": clear_outputs })),
+        )
+        .await
+    }
+
+    pub async fn export_conversation_notebook(
+        &self,
+        conversation_id: &str,
+        tab: &str,
+        format: &str,
+        save_path: Option<&str>,
+    ) -> Result<Value> {
+        let c_seg = Self::escape_segment(conversation_id)?;
+        let t_seg = Self::escape_segment(tab)?;
+        let mut body = json!({ "format": format });
+        if let Some(sp) = save_path.filter(|s| !s.is_empty()) {
+            body["save_path"] = json!(sp);
+        }
+        self.request_json(
+            Method::POST,
+            &format!("/api/conversations/{c_seg}/notebooks/{t_seg}/export"),
+            Some(&body),
+        )
+        .await
+    }
+
+    pub async fn list_conversation_files(
+        &self,
+        conversation_id: &str,
+        rel_path: Option<&str>,
+    ) -> Result<Value> {
+        let seg = Self::escape_segment(conversation_id)?;
+        let path = match rel_path.filter(|s| !s.is_empty()) {
+            Some(p) => {
+                let qs: String = url::form_urlencoded::Serializer::new(String::new())
+                    .append_pair("path", p)
+                    .finish();
+                format!("/api/conversations/{seg}/files?{qs}")
+            }
+            None => format!("/api/conversations/{seg}/files"),
+        };
+        self.request_json::<Value, ()>(Method::GET, &path, None)
+            .await
+    }
+
+    pub async fn read_conversation_file(
+        &self,
+        conversation_id: &str,
+        rel_path: &str,
+    ) -> Result<Value> {
+        let seg = Self::escape_segment(conversation_id)?;
+        let qs: String = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("path", rel_path)
+            .finish();
+        self.request_json::<Value, ()>(
+            Method::GET,
+            &format!("/api/conversations/{seg}/files/read?{qs}"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn write_conversation_file(
+        &self,
+        conversation_id: &str,
+        rel_path: &str,
+        content: &str,
+    ) -> Result<Value> {
+        let seg = Self::escape_segment(conversation_id)?;
+        self.request_json(
+            Method::PUT,
+            &format!("/api/conversations/{seg}/files/write"),
+            Some(&json!({ "path": rel_path, "content": content })),
+        )
+        .await
+    }
+
+    pub async fn list_conversation_feedback(&self, conversation_id: &str) -> Result<Value> {
+        let seg = Self::escape_segment(conversation_id)?;
+        self.request_json::<Value, ()>(
+            Method::GET,
+            &format!("/api/conversations/{seg}/feedback"),
+            None,
+        )
+        .await
+    }
+
+    pub async fn submit_feedback(&self, payload: &Value) -> Result<Value> {
+        self.request_json(Method::POST, "/api/threatwinds/feedback", Some(payload))
+            .await
+    }
+
+    pub async fn delete_feedback(
+        &self,
+        completion_id: &str,
+        scope: Option<&str>,
+    ) -> Result<()> {
+        let seg = Self::escape_segment(completion_id)?;
+        let path = match scope.filter(|s| !s.is_empty()) {
+            Some(sc) => {
+                let qs: String = url::form_urlencoded::Serializer::new(String::new())
+                    .append_pair("scope", sc)
+                    .finish();
+                format!("/api/threatwinds/feedback/{seg}?{qs}")
+            }
+            None => format!("/api/threatwinds/feedback/{seg}"),
+        };
+        self.request_empty::<()>(Method::DELETE, &path, None).await
     }
 }
